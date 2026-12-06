@@ -163,6 +163,19 @@ function renderizarVistaPedidos(contenedor) {
         totalEl.textContent = formatearCLP(sumaTotal);
     }
 
+    // Un solo listener por vista: evita acumular uno por fila y por navegación.
+    // Permite cerrar las sugerencias cuando se pulsa fuera de la fila activa.
+    const cerrarSugerenciasFuera = function (evento) {
+        if (!contenedor.contains(evento.target)) {
+            document.removeEventListener("click", cerrarSugerenciasFuera);
+            return;
+        }
+        tbody.querySelectorAll(".lista-sugerencias:not([hidden])").forEach(lista => {
+            if (!lista.closest("tr").contains(evento.target)) lista.hidden = true;
+        });
+    };
+    document.addEventListener("click", cerrarSugerenciasFuera);
+
     function agregarFilaDetalle(itemPrecargado = null) {
         const tr = document.createElement("tr");
         tr.dataset.productId = itemPrecargado ? itemPrecargado.productId : "";
@@ -170,7 +183,7 @@ function renderizarVistaPedidos(contenedor) {
 
         tr.innerHTML = `
             <td>
-                <input type="number" class="input-tabla input-cant" min="0"
+                <input type="number" class="input-tabla input-cant" min="0" max="100" step="1"
                        value="${itemPrecargado ? itemPrecargado.cantidad : 0}">
             </td>
             <td class="celda-buscador">
@@ -229,10 +242,10 @@ function renderizarVistaPedidos(contenedor) {
 
             cajaSugerencias.innerHTML = disponibles.map(p => `
                 <div class="item-sugerencia"
-                     data-id="${p.id}"
-                     data-nombre="${p.nombre}"
-                     data-valor="${p.valor}">
-                    <span>&#128269; ${p.nombre}</span>
+                     data-id="${textoSeguro(p.id)}"
+                     data-nombre="${textoSeguro(p.nombre)}"
+                     data-valor="${Number(p.valor)}">
+                    <span>&#128269; ${textoSeguro(p.nombre)}</span>
                     <strong>${formatearCLP(p.valor)}</strong>
                 </div>
             `).join("");
@@ -252,12 +265,6 @@ function renderizarVistaPedidos(contenedor) {
                     recalcularTotales();
                 });
             });
-        });
-
-        document.addEventListener("click", function (e) {
-            if (!tr.contains(e.target)) {
-                cajaSugerencias.hidden = true;
-            }
         });
 
         tbody.appendChild(tr);
@@ -360,8 +367,8 @@ function renderizarVistaPedidos(contenedor) {
             const textoProducto = fila.querySelector(".input-prod").value.trim();
             const stock = obtenerProductos().find(p => p.id === productId)?.cantidad ?? 0;
             if (!productId && (textoProducto || cant > 0)) filasInvalidas = true;
-            if (productId && (!Number.isInteger(cant) || cant <= 0 || cant > stock)) filasInvalidas = true;
-            if (productId && Number.isInteger(cant) && cant > 0 && cant <= stock) {
+            if (productId && (!Number.isInteger(cant) || cant <= 0 || cant > 100 || cant > stock)) filasInvalidas = true;
+            if (productId && Number.isInteger(cant) && cant > 0 && cant <= 100 && cant <= stock) {
                 cantidadesPorProducto.set(productId, (cantidadesPorProducto.get(productId) || 0) + cant);
                 if (cantidadesPorProducto.get(productId) > stock) filasInvalidas = true;
                 itemsValidos.push({
@@ -384,7 +391,7 @@ function renderizarVistaPedidos(contenedor) {
                 faltanObligatorios
                     ? 'Error: Existen campos obligatorios sin completar'
                     : filasInvalidas
-                    ? 'Revise las cantidades, el stock disponible y la selección de productos de cada fila.'
+                    ? 'Revise las cantidades (máximo 100 por fila), el stock disponible y la selección de productos.'
                     : !esValido
                     ? 'Revise los formatos de los datos del cliente.'
                     : 'Debe ingresar al menos un producto habilitado con cantidad mayor a 0.',
